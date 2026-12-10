@@ -13,6 +13,7 @@ __pycache__/
 # Test and manual-send scripts
 test.py
 send.py
+_listen.py
 
 # Local configuration
 .env

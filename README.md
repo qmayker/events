@@ -34,16 +34,16 @@ $env:QUEUE_NAME = "events"
 
 ## Запуск слухача
 
-У першому терміналі запустіть слухача черги:
+У першому терміналі запустіть тестовий слухач черги:
 
 ```powershell
-python -m events.main
+python -m events._listen
 ```
 
 Для запуску напряму з каталога пакета також можна використати:
 
 ```powershell
-python main.py
+python _listen.py
 ```
 
 Слухач зареєструє обробники подій `test_event`, `test_nack`, `event_created` і `event_deleted`.
