@@ -1,7 +1,6 @@
 import os
 import sys
 import threading
-from logging import INFO, basicConfig
 
 from pika import ConnectionParameters
 
@@ -14,16 +13,8 @@ else:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from events.chanels import Channel
     from events.connection import Connection, create_connection_parameters
-    from events.handlers import QueueMessageHandler
     from events.handlers.events import QueueHandlerProtocol
     from events.listeners import Listener
-    from events.registry import EventRegistry
-    from events.test import (
-        EventCreatedHandler,
-        EventDeletedHandler,
-        LogTestEventHandler,
-        NackTestEventHandler,
-    )
 
 
 def connection_parameters_from_env() -> ConnectionParameters:
@@ -46,6 +37,3 @@ def start(queue_name: str, connection_parameters: ConnectionParameters) -> Chann
     connection.connect()
     channel = connection.start_queue(queue_name)
     return channel
-
-
-
