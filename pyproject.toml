@@ -7,7 +7,7 @@ name = "qmayker-events"
 version = "0.1.0"
 description = "A small RabbitMQ client for publishing and handling events."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.12"
 dependencies = [
     "pika>=1.3.2,<2",
 ]
