@@ -1,3 +1,5 @@
+import os
+
 import pika
 
 from .chanels import Channel
@@ -11,6 +13,15 @@ def create_connection_parameters(
     return pika.ConnectionParameters(host=host, port=port, credentials=credentials)
 
 
+def connection_parameters_from_env() -> pika.ConnectionParameters:
+    return create_connection_parameters(
+        host=os.getenv("MQ_HOST", "localhost"),
+        port=int(os.getenv("MQ_PORT", "5672")),
+        username=os.getenv("RABBITMQ_DEFAULT_USER", "qsite"),
+        password=os.getenv("RABBITMQ_DEFAULT_PASS", "qsite"),
+    )
+
+
 class Connection:
     def __init__(
         self,
@@ -21,6 +32,10 @@ class Connection:
 
     def connect(self):
         self.connection = pika.Connection(self.connection_parameters)
+
+    @classmethod
+    def from_env(cls):
+        return cls(connection_parameters_from_env())
 
     def close(self):
         if self.connection:
