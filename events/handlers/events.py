@@ -28,27 +28,26 @@ class QueueHandlerProtocol(Protocol):
     def handle(self, message_data: MessageData, message: bytes) -> None: ...
 
 
-class QueueMessageHandler:
-    formatter: Callable[[bytes], Message] = staticmethod(format_bytes_to_message)
+class QueueMessageHandler[M: Message]:
+    formatter: Callable[[bytes], M] = staticmethod(format_bytes_to_message)
 
     def __init__(self, registry: EventRegistry):
         self.registry = registry
 
-    def format_message(self, message: bytes) -> Message:
+    def format_message(self, message: bytes) -> M:
         return self.formatter(message)
 
     def _handle(
         self,
         handlers: list[Callable],
         message_data: MessageData,
-        event_data: Message,
+        event_data: M,
     ) -> None:
         for handler_class in handlers:
             try:
                 handler_class(event_data.content).handle()
             except NackMessageError:
                 message_data.nack()
-                raise
             except Exception as e:
                 logger.error("Error handling event: %s", e)
                 raise
@@ -69,8 +68,6 @@ class QueueMessageHandler:
 
         try:
             self._handle(handlers, message_data, formatted_message)
-        except NackMessageError:
-            return
         except Exception:
             message_data.nack()
             return
