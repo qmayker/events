@@ -23,8 +23,17 @@ def listen(queue_name: str, channel: Channel, handler: QueueHandlerProtocol):
     threading.Event().wait()
 
 
+def start_from_end(queue_name: str) -> Channel:
+    connection = Connection.from_env()
+    return _start(connection, queue_name)
+
+
 def start(queue_name: str, connection_parameters: ConnectionParameters) -> Channel:
     connection = Connection(connection_parameters=connection_parameters)
+    return _start(connection, queue_name)
+
+
+def _start(connection: Connection, queue_name: str) -> Channel:
     connection.connect()
     channel = connection.start_queue(queue_name)
     return channel
