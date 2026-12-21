@@ -6,24 +6,15 @@ from pika import ConnectionParameters
 
 if __package__:
     from .chanels import Channel
-    from .connection import Connection, create_connection_parameters
+    from .connection import Connection
     from .handlers.events import QueueHandlerProtocol
     from .listeners import Listener
 else:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from events.chanels import Channel
-    from events.connection import Connection, create_connection_parameters
+    from events.connection import Connection
     from events.handlers.events import QueueHandlerProtocol
     from events.listeners import Listener
-
-
-def connection_parameters_from_env() -> ConnectionParameters:
-    return create_connection_parameters(
-        host=os.getenv("MQ_HOST", "localhost"),
-        port=int(os.getenv("MQ_PORT", "5672")),
-        username=os.getenv("RABBITMQ_DEFAULT_USER", "qsite"),
-        password=os.getenv("RABBITMQ_DEFAULT_PASS", "qsite"),
-    )
 
 
 def listen(queue_name: str, channel: Channel, handler: QueueHandlerProtocol):
