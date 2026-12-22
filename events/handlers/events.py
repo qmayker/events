@@ -7,6 +7,7 @@ from events.exceptions import NackMessageError
 from events.formatters import format_bytes_to_message
 from events.messages import Event, Message
 from events.registry import EventRegistry
+
 from .messages import EventHandler
 
 logger = getLogger(__name__)

@@ -40,19 +40,16 @@ def start_from_env() -> StartResult:
     return _start(connection)
 
 
-def start_from_end(queue_name: str | None = None) -> StartResult:
-    started = start_from_env()
-    if queue_name is not None:
-        started.start_queue(queue_name)
-    return started
-
-
 def start(connection_parameters: ConnectionParameters) -> StartResult:
     connection = Connection(connection_parameters=connection_parameters)
     return _start(connection)
 
 
 def _start(connection: Connection) -> StartResult:
-    connection.connect()
-    channel = connection.channel()
-    return StartResult(connection=connection, channel=channel)
+    try:
+        connection.connect()
+        channel = connection.channel()
+        return StartResult(connection=connection, channel=channel)
+    except Exception:
+        connection.close()
+        raise
