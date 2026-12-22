@@ -1,3 +1,6 @@
+from collections.abc import Sequence
+from typing import Any
+
 from pika.channel import Channel as PikaChannel
 
 from .formatters import format_message_to_bytes
@@ -13,11 +16,10 @@ class Channel:
     def queue_declare(self, queue_name: str):
         self.pika_channel.queue_declare(queue=queue_name, durable=self.durable)
 
-    def publish(self, queue_name: str, message: Message):
-        self.pika_channel.basic_publish(
-            exchange="", routing_key=queue_name, body=format_message_to_bytes(message)
-        )
+    def publish(self, queue_name: str, message: Message[Any]):
+        body = format_message_to_bytes(message)
+        self.pika_channel.basic_publish(exchange="", routing_key=queue_name, body=body)
 
-    def publish_messages(self, queue_name: str, messages: list[Message]):
+    def publish_messages(self, queue_name: str, messages: Sequence[Message[Any]]):
         for message in messages:
             self.publish(queue_name, message)

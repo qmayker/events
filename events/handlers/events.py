@@ -1,12 +1,13 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from logging import getLogger
-from typing import Protocol
+from typing import Any, Protocol
 
 from events.exceptions import NackMessageError
 from events.formatters import format_bytes_to_message
-from events.messages import Message
+from events.messages import Event, Message
 from events.registry import EventRegistry
+from .messages import EventHandler
 
 logger = getLogger(__name__)
 
@@ -28,47 +29,48 @@ class QueueHandlerProtocol(Protocol):
     def handle(self, message_data: MessageData, message: bytes) -> None: ...
 
 
-class QueueMessageHandler[M: Message]:
-    formatter: Callable[[bytes], M] = staticmethod(format_bytes_to_message)
+class QueueMessageHandler:
+    formatter: Callable[[bytes, EventRegistry], Message[Event]] = staticmethod(
+        format_bytes_to_message
+    )
 
     def __init__(self, registry: EventRegistry):
         self.registry = registry
 
-    def format_message(self, message: bytes) -> M:
-        return self.formatter(message)
+    def format_message(self, message: bytes) -> Message[Event]:
+        return self.formatter(message, self.registry)
 
     def _handle(
         self,
-        handlers: list[Callable],
-        message_data: MessageData,
-        event_data: M,
+        handlers: list[type[EventHandler[Any]]],
+        event_data: Event,
     ) -> None:
         for handler_class in handlers:
-            try:
-                handler_class(event_data.content).handle()
-            except NackMessageError:
-                message_data.nack()
-            except Exception as e:
-                logger.error("Error handling event: %s", e)
-                raise
+            if not isinstance(event_data, handler_class.event_type):
+                raise TypeError(
+                    f"{handler_class.__name__} expects "
+                    f"{handler_class.event_type.__name__}, "
+                    f"received {type(event_data).__name__}"
+                )
+            handler_class(event_data).handle()
 
     def handle(self, message_data: MessageData, message: bytes) -> None:
-        formatted_message = self.format_message(message)
+        try:
+            formatted_message = self.format_message(message)
+            event = formatted_message.content
+            handlers = self.registry.get_handlers(event.event_name)
+            if not handlers:
+                logger.warning("No handlers found for event: %s", event.event_name)
+                message_data.nack()
+                return
 
-        handlers = self.registry.get_handlers(formatted_message.content["event_name"])
-        if not handlers:
-            logger.warning(
-                "No handlers found for event: %s",
-                formatted_message.content["event_name"],
-            )
+            logger.info("Received event: %s", event.event_name)
+            self._handle(handlers, event)
+        except NackMessageError:
             message_data.nack()
             return
-
-        logger.info("Received event: %s", formatted_message.content["event_name"])
-
-        try:
-            self._handle(handlers, message_data, formatted_message)
         except Exception:
+            logger.exception("Error handling event")
             message_data.nack()
             return
 

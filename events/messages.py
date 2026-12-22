@@ -1,13 +1,39 @@
-from dataclasses import dataclass
-from typing import TypedDict
+from pydantic import BaseModel, ConfigDict, SerializeAsAny
 
 
-class EventDict(TypedDict):
+class TextData(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+
+
+class DictData(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    data: dict
+
+
+class Event(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     event_name: str
-    data: list
+    data: SerializeAsAny[BaseModel]
 
 
-@dataclass
-class Message:
+class TextEvent(Event):
+    model_config = ConfigDict(extra="forbid")
+
+    data: TextData
+
+
+class DictEvent(Event):
+    model_config = ConfigDict(extra="forbid")
+
+    data: DictData
+
+
+class Message[E: Event](BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     sender: str
-    content: EventDict
+    content: SerializeAsAny[E]

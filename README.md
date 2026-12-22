@@ -21,12 +21,12 @@
 python -m pip install "git+https://github.com/qmayker/events.git"
 ```
 
-Pika встановиться автоматично як залежність. Після встановлення пакет можна
+Pika і Pydantic встановляться автоматично як залежності. Після встановлення пакет можна
 імпортувати у коді:
 
 ```python
 from events.connection import Connection, create_connection_parameters
-from events.messages import EventDict, Message
+from events.messages import Event, Message
 ```
 
 Для відтворюваних збірок рекомендується встановлювати конкретний Git-тег,
@@ -76,15 +76,21 @@ $env:QUEUE_NAME = "events"
 ```json
 {
   "sender": "cms",
+  "event_type": "TextEvent",
   "content": {
     "event_name": "event_created",
-    "data": ["event-id"]
+    "data": {"text": "event-id"}
   }
 }
 ```
 
-`event_name` визначає, які обробники мають отримати повідомлення. `data` —
-довільний список значень для обробника.
+`event_name` визначає, які обробники отримають повідомлення. `event_type` —
+назва класу події, зареєстрованого в отримувача. Поле `data` містить дані
+Pydantic-моделі події.
+
+Формат повідомлення змінився: старі повідомлення без `event_type` потрібно
+надіслати повторно. Вже втрачені під час попередньої серіалізації дані
+відновити неможливо.
 
 ## Відправка повідомлення
 
@@ -93,7 +99,7 @@ $env:QUEUE_NAME = "events"
 
 ```python
 from events.connection import Connection, create_connection_parameters
-from events.messages import EventDict, Message
+from events.messages import Message, TextData, TextEvent
 
 connection_parameters = create_connection_parameters(
     host="localhost",
@@ -104,9 +110,9 @@ connection_parameters = create_connection_parameters(
 
 message = Message(
     sender="my-app",
-    content=EventDict(
+    content=TextEvent(
         event_name="event_created",
-        data=["event-123", {"source": "api"}],
+        data=TextData(text="event-123"),
     ),
 )
 
@@ -124,8 +130,12 @@ finally:
 
 ```python
 messages = [
-    Message("my-app", EventDict(event_name="event_created", data=["event-123"])),
-    Message("my-app", EventDict(event_name="event_deleted", data=["event-124"])),
+    Message(sender="my-app", content=TextEvent(
+        event_name="event_created", data=TextData(text="event-123")
+    )),
+    Message(sender="my-app", content=TextEvent(
+        event_name="event_deleted", data=TextData(text="event-124")
+    )),
 ]
 
 channel.publish_messages("events", messages)
@@ -137,7 +147,7 @@ channel.publish_messages("events", messages)
 import os
 
 from events.connection import Connection, create_connection_parameters
-from events.messages import EventDict, Message
+from events.messages import Message, TextData, TextEvent
 
 parameters = create_connection_parameters(
     host=os.getenv("MQ_HOST", "localhost"),
@@ -154,7 +164,9 @@ try:
         os.getenv("QUEUE_NAME", "events"),
         Message(
             sender="my-app",
-            content=EventDict(event_name="event_created", data=["event-123"]),
+            content=TextEvent(
+                event_name="event_created", data=TextData(text="event-123")
+            ),
         ),
     )
 finally:
@@ -163,24 +175,52 @@ finally:
 
 ## Прийом і обробка повідомлень
 
-Для кожного `event_name` створюється окремий обробник. Він має успадковувати
-`EventHandler`, містити `event_name` і реалізувати метод `handle()`:
+Користувач може визначити власні моделі та обробник:
 
 ```python
 from logging import getLogger
 
+from pydantic import BaseModel
 from events.handlers import EventHandler
+from events.messages import Event, Message
 
 logger = getLogger(__name__)
 
 
-class EventCreatedHandler(EventHandler):
+class CreatedData(BaseModel):
+    event_id: str
+
+
+class CreatedEvent(Event):
+    data: CreatedData
+
+
+class EventCreatedHandler(EventHandler[CreatedEvent]):
     event_name = "event_created"
+    event_type = CreatedEvent
 
     def handle(self) -> None:
-        event_id = self.data["data"][0]
-        logger.info("Створено подію: %s", event_id)
+        logger.info("Створено подію: %s", self.data.data.event_id)
 ```
+
+Відправник створює повідомлення з `CreatedEvent`, наприклад:
+
+```python
+message = Message(
+    sender="my-app",
+    content=CreatedEvent(
+        event_name="event_created", data=CreatedData(event_id="event-123")
+    ),
+)
+```
+
+На стороні отримувача `registry.register(EventCreatedHandler)` реєструє також
+`CreatedEvent`. Відправник і отримувач мають використовувати узгоджені назву
+класу та схему даних; два різні класи з однаковою назвою в одному реєстрі
+заборонені. Кожен підклас `Event` має вказувати конкретну Pydantic-модель
+для поля `data`. Для окремого відновлення повідомлень без обробника можна викликати
+`registry.register_event(CreatedEvent)` і
+`format_bytes_to_message(message_bytes, registry)`.
 
 Зареєструйте обробники в `EventRegistry`, передайте реєстр у
 `QueueMessageHandler` і запустіть слухач:
@@ -188,11 +228,7 @@ class EventCreatedHandler(EventHandler):
 ```python
 import os
 
-from events.main import (
-    connection_parameters_from_env,
-    listen,
-    start,
-)
+from events.main import listen, start_from_end
 from events.handlers import QueueMessageHandler
 from events.registry import EventRegistry
 
@@ -202,7 +238,7 @@ registry = EventRegistry()
 registry.register(EventCreatedHandler)
 
 handler = QueueMessageHandler(registry=registry)
-channel = start(queue_name, connection_parameters_from_env())
+channel = start_from_end(queue_name)
 listen(queue_name, channel, handler)
 ```
 
@@ -238,10 +274,12 @@ python _listen.py
 
 ```python
 from events.handlers import EventHandler
+from events.messages import TextEvent
 
 
-class TestNackHandler(EventHandler):
+class TestNackHandler(EventHandler[TextEvent]):
     event_name = "test_nack"
+    event_type = TextEvent
 
     def handle(self) -> None:
         # Повідомлення буде повернуте до черги для повторної спроби.
@@ -277,7 +315,7 @@ python test.py
 
 ```python
 from events.connection import Connection, create_connection_parameters
-from events.messages import EventDict, Message
+from events.messages import Message, TextData, TextEvent
 
 parameters = create_connection_parameters(
     host="localhost",
@@ -288,7 +326,9 @@ parameters = create_connection_parameters(
 
 message = Message(
     sender="test",
-    content=EventDict(event_name="test_nack", data=["повторна спроба"]),
+    content=TextEvent(
+        event_name="test_nack", data=TextData(text="повторна спроба")
+    ),
 )
 
 connection = Connection(parameters)

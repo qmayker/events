@@ -20,3 +20,15 @@ class MessageNotHandledError(EventException):
 
 class NackMessageError(EventException):
     """Exception raised when an event handler cannot handle a message."""
+
+    def __init__(self, message: str = "Message not acknowledged"):
+        self.message = message
+        super().__init__(self.message)
+
+
+class EventValidationError(EventException):
+    """Exception raised when an event fails validation."""
+
+    def __init__(self, message: str):
+        self.message = message
+        super().__init__(self.message)

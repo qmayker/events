@@ -1,13 +1,14 @@
 from abc import ABC, abstractmethod
 
 from events.exceptions import NackMessageError
-from events.messages import EventDict
+from events.messages import Event
 
 
-class EventHandler(ABC):
+class EventHandler[E: Event](ABC):
     event_name: str
+    event_type: type[E]
 
-    def __init__(self, data: EventDict):
+    def __init__(self, data: E):
         self.data = data
 
     @abstractmethod
