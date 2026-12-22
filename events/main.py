@@ -1,6 +1,7 @@
 import os
 import sys
 import threading
+from dataclasses import dataclass
 
 from pika import ConnectionParameters
 
@@ -17,23 +18,41 @@ else:
     from events.listeners import Listener
 
 
+@dataclass
+class StartResult:
+    connection: Connection
+    channel: Channel
+
+    def start_queue(self, queue: list[str] | str) -> None:
+        queues = [queue] if isinstance(queue, str) else queue
+        for queue_name in queues:
+            self.channel.queue_declare(queue_name)
+
+
 def listen(queue_name: str, channel: Channel, handler: QueueHandlerProtocol):
     listener = Listener(channel, handler)
     listener.listen(queue_name)
     threading.Event().wait()
 
 
-def start_from_end(queue_name: str) -> Channel:
+def start_from_env() -> StartResult:
     connection = Connection.from_env()
-    return _start(connection, queue_name)
+    return _start(connection)
 
 
-def start(queue_name: str, connection_parameters: ConnectionParameters) -> Channel:
+def start_from_end(queue_name: str | None = None) -> StartResult:
+    started = start_from_env()
+    if queue_name is not None:
+        started.start_queue(queue_name)
+    return started
+
+
+def start(connection_parameters: ConnectionParameters) -> StartResult:
     connection = Connection(connection_parameters=connection_parameters)
-    return _start(connection, queue_name)
+    return _start(connection)
 
 
-def _start(connection: Connection, queue_name: str) -> Channel:
+def _start(connection: Connection) -> StartResult:
     connection.connect()
-    channel = connection.start_queue(queue_name)
-    return channel
+    channel = connection.channel()
+    return StartResult(connection=connection, channel=channel)

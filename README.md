@@ -238,8 +238,9 @@ registry = EventRegistry()
 registry.register(EventCreatedHandler)
 
 handler = QueueMessageHandler(registry=registry)
-channel = start_from_end(queue_name)
-listen(queue_name, channel, handler)
+started = start_from_end()
+started.start_queue(queue_name)
+listen(queue_name, started.channel, handler)
 ```
 
 Слухач працює до переривання процесу та споживає повідомлення з черги
